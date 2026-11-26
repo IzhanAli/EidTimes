@@ -6,6 +6,9 @@ export const VENUE_TYPES: { value: VenueType; label: string }[] = [
   { value: "open_ground", label: "Open ground" },
 ];
 
+/** A visitor's report on a listing: one free-text description of what's wrong. */
+export type NewReport = { message: string };
+
 export type Occasion = "eid_al_fitr" | "eid_al_adha";
 
 export const OCCASIONS: { value: Occasion; label: string }[] = [

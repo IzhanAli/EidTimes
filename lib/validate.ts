@@ -1,4 +1,4 @@
-import type { NewEidgah, VenueType } from "./types";
+import type { NewEidgah, NewReport, VenueType } from "./types";
 
 const VENUE_VALUES: VenueType[] = ["eidgah", "masjid", "open_ground"];
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -76,4 +76,21 @@ export function parseEidgahInput(body: unknown): ParseResult {
       notes: notes || null,
     },
   };
+}
+
+export type ReportParseResult =
+  | { ok: true; value: NewReport }
+  | { ok: false; error: string };
+
+/** Validate a report body: a single required free-text message. */
+export function parseReportInput(body: unknown): ReportParseResult {
+  if (!body || typeof body !== "object") return { ok: false, error: "Body must be an object." };
+  const b = body as Record<string, unknown>;
+  const message = typeof b.message === "string" ? b.message.trim() : "";
+
+  if (!message) return { ok: false, error: "Tell us what's wrong with this listing." };
+  if (message.length > 500) {
+    return { ok: false, error: "Keep the report to 500 characters or fewer." };
+  }
+  return { ok: true, value: { message } };
 }

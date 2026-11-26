@@ -59,7 +59,18 @@ async function main() {
   `;
   await sql`CREATE INDEX IF NOT EXISTS rate_hits_lookup_idx ON rate_hits (ip, bucket, ts)`;
 
-  console.log("eidgahs + app_config + rate_hits tables ready.");
+  // Visitor reports against listings (wrong time, duplicate, spam…), reviewed by hand.
+  await sql`
+    CREATE TABLE IF NOT EXISTS reports (
+      id         BIGSERIAL PRIMARY KEY,
+      eidgah_id  UUID NOT NULL REFERENCES eidgahs (id) ON DELETE CASCADE,
+      message    TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS reports_eidgah_idx ON reports (eidgah_id)`;
+
+  console.log("eidgahs + app_config + rate_hits + reports tables ready.");
 }
 
 main().catch((err) => {

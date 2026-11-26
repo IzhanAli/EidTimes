@@ -1,5 +1,5 @@
 import { sql } from "@vercel/postgres";
-import type { Eidgah, NewEidgah, Occasion, SiteConfig } from "./types";
+import type { Eidgah, NewEidgah, NewReport, Occasion, SiteConfig } from "./types";
 import { DEFAULT_SITE_CONFIG } from "./types";
 import {
   mockListEidgahs,
@@ -74,6 +74,17 @@ export async function createEidgah(input: NewEidgah): Promise<Eidgah> {
               notes, created_at
   `;
   return rows[0];
+}
+
+/** Store a visitor's report against a listing. Returns false if the listing doesn't exist. */
+export async function createReport(eidgahId: string, input: NewReport): Promise<boolean> {
+  // A malformed id would make Postgres throw on the UUID cast; treat it as not found.
+  if (!/^[0-9a-f-]{36}$/i.test(eidgahId)) return false;
+  const { rowCount } = await sql`
+    INSERT INTO reports (eidgah_id, message)
+    SELECT id, ${input.message} FROM eidgahs WHERE id = ${eidgahId}
+  `;
+  return (rowCount ?? 0) > 0;
 }
 
 export async function updateEidgah(

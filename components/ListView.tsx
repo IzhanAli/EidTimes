@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ListBullets,
   GridFour,
@@ -8,7 +8,9 @@ import {
   MagnifyingGlass,
   PencilSimple,
   MapPin,
+  Flag,
 } from "@phosphor-icons/react";
+import ReportDialog from "./ReportDialog";
 import type { Eidgah, GeoStatus, LatLng, Occasion, Proximity, VenueType } from "@/lib/types";
 import { countryName } from "@/lib/countries";
 import {
@@ -108,6 +110,8 @@ function groupByCity(items: Eidgah[], now: Date | null, occasion: Occasion) {
     .sort((a, b) => a.city.localeCompare(b.city));
 }
 
+const REPORTED_KEY = "eidgah-times:reported";
+
 function EidgahCard({
   e,
   now,
@@ -116,6 +120,8 @@ function EidgahCard({
   showPreview,
   occasion,
   onEdit,
+  onReport,
+  reported,
   index = 0,
 }: {
   e: Eidgah;
@@ -125,6 +131,8 @@ function EidgahCard({
   showPreview: boolean;
   occasion: Occasion;
   onEdit: (e: Eidgah) => void;
+  onReport: (e: Eidgah) => void;
+  reported: boolean;
   index?: number;
 }) {
   // The list is pre-filtered to venues that hold this occasion, so a time exists.
@@ -192,6 +200,16 @@ function EidgahCard({
           <span className="truncate">{e.area || e.city}</span>
         </span>
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onReport(e)}
+            disabled={reported}
+            className={`btn btn-ghost h-8 w-8 px-0 ${reported ? "text-plum opacity-70" : "text-ink-muted hover:text-plum"}`}
+            title={reported ? "You reported this listing" : "Report a problem with this listing"}
+            aria-label={reported ? "Already reported" : `Report ${e.name}`}
+          >
+            <Flag size={15} weight={reported ? "fill" : "regular"} />
+          </button>
           <button
             type="button"
             onClick={() => onEdit(e)}
@@ -266,6 +284,27 @@ export default function ListView({
   const [sort, setSort] = useState<Sort>("soonest");
   const [layout, setLayout] = useState<Layout>("list");
   const [now, setNow] = useState<Date | null>(null);
+  const [reporting, setReporting] = useState<Eidgah | null>(null);
+  const [reported, setReported] = useState<Set<string>>(new Set());
+
+  // Remember what this visitor already reported so the button doesn't invite repeats.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(REPORTED_KEY) ?? "[]");
+      if (Array.isArray(saved)) setReported(new Set(saved));
+    } catch {}
+  }, []);
+
+  const markReported = useCallback((id: string) => {
+    setReported((prev) => {
+      const next = new Set(prev).add(id);
+      try {
+        localStorage.setItem(REPORTED_KEY, JSON.stringify([...next]));
+      } catch {}
+      return next;
+    });
+  }, []);
+  const closeReport = useCallback(() => setReporting(null), []);
 
   // Tick the clock client-side so colours/labels stay live without an SSR mismatch.
   useEffect(() => {
@@ -468,6 +507,8 @@ export default function ListView({
                     showPreview={showMapPreviews}
                     occasion={occasion}
                     onEdit={onEdit}
+                    onReport={setReporting}
+                    reported={reported.has(e.id)}
                   />
                 ))}
               </ul>
@@ -487,9 +528,14 @@ export default function ListView({
               showPreview={showMapPreviews}
               occasion={occasion}
               onEdit={onEdit}
+              onReport={setReporting}
+              reported={reported.has(e.id)}
             />
           ))}
         </ul>
+      )}
+      {reporting && (
+        <ReportDialog eidgah={reporting} onClose={closeReport} onReported={markReported} />
       )}
     </section>
   );
