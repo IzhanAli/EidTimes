@@ -162,10 +162,6 @@ export default function Home({
     setEidgahs((prev) => [e, ...prev]);
   }
 
-  function handleUpdated(e: Eidgah) {
-    setEidgahs((prev) => prev.map((x) => (x.id === e.id ? e : x)));
-  }
-
   function openAdd() {
     setEditing(null);
     setDrawerOpen(true);
@@ -406,7 +402,6 @@ export default function Home({
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onCreated={handleCreated}
-        onUpdated={handleUpdated}
         editing={editing}
         defaultCity={filter?.city ?? ""}
         defaultCountry={filter?.country ?? clientCountry ?? "IN"}

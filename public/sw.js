@@ -24,6 +24,9 @@ self.addEventListener("fetch", (event) => {
   // between deployments and stale copies can prevent a route from loading.
   if (url.origin !== self.location.origin || url.pathname.startsWith("/_next/")) return;
 
+  // Admin pages show private data behind a login; never keep copies of them.
+  if (url.pathname.startsWith("/admin") || url.pathname.startsWith("/api/admin")) return;
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {

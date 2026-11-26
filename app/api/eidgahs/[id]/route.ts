@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { updateEidgah } from "@/lib/db";
+import { createEditRequest } from "@/lib/db";
 import { parseEidgahInput } from "@/lib/validate";
 import { clientIp, rateLimit, tooManyRequests, WRITE_RULES } from "@/lib/rate-limit";
 
@@ -24,14 +24,15 @@ export async function PATCH(
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
   try {
-    const updated = await updateEidgah(params.id, parsed.value);
-    if (!updated) {
+    // Edits don't go live directly; they wait in the admin approval queue.
+    const queued = await createEditRequest(params.id, parsed.value);
+    if (!queued) {
       return NextResponse.json({ error: "Entry not found." }, { status: 404 });
     }
-    return NextResponse.json({ data: updated });
+    return NextResponse.json({ ok: true, pending: true }, { status: 202 });
   } catch (err) {
     return NextResponse.json(
-      { error: "Failed to update eidgah.", detail: String(err) },
+      { error: "Failed to submit edit.", detail: String(err) },
       { status: 500 }
     );
   }

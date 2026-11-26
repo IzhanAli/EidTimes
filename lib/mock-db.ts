@@ -3,7 +3,7 @@
 //
 // An in-memory stand-in for Vercel Postgres so the app runs locally without a
 // database. Data lives in module scope: it survives across requests in a single
-// server process but resets on restart. Created/edited entries are NOT persisted.
+// server process but resets on restart. Created entries are NOT persisted.
 //
 // To remove: delete this file and the mock block at the top of `lib/db.ts`.
 // ─────────────────────────────────────────────────────────────────────────
@@ -147,15 +147,4 @@ export async function mockCreateEidgah(input: NewEidgah): Promise<Eidgah> {
   };
   store.unshift(row);
   return row;
-}
-
-export async function mockUpdateEidgah(
-  id: string,
-  input: NewEidgah
-): Promise<Eidgah | null> {
-  const idx = store.findIndex((e) => e.id === id);
-  if (idx === -1) return null;
-  const updated: Eidgah = { ...store[idx], ...input, id };
-  store[idx] = updated;
-  return updated;
 }

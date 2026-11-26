@@ -4,7 +4,6 @@ import { DEFAULT_SITE_CONFIG } from "./types";
 import {
   mockListEidgahs,
   mockCreateEidgah,
-  mockUpdateEidgah,
   mockGetSiteConfig,
 } from "./mock-db";
 
@@ -87,27 +86,106 @@ export async function createReport(eidgahId: string, input: NewReport): Promise<
   return (rowCount ?? 0) > 0;
 }
 
-export async function updateEidgah(
-  id: string,
-  input: NewEidgah
-): Promise<Eidgah | null> {
-  if (USE_MOCK) return mockUpdateEidgah(id, input);
-  const { rows } = await sql<Eidgah>`
-    UPDATE eidgahs SET
-      name = ${input.name},
-      city = ${input.city},
-      country = ${input.country},
-      area = ${input.area},
-      venue_type = ${input.venue_type},
-      fitr_time = ${input.fitr_time},
-      adha_time = ${input.adha_time},
-      lat = ${input.lat},
-      lng = ${input.lng},
-      notes = ${input.notes}
-    WHERE id = ${id}
-    RETURNING id, name, city, country, area, venue_type, fitr_time, adha_time,
-              lat::float8 AS lat, lng::float8 AS lng,
-              notes, created_at
+export type ReportRow = {
+  id: string;
+  message: string;
+  created_at: string;
+  eidgah_id: string;
+  eidgah_name: string;
+  city: string;
+  country: string;
+};
+
+/** All reports, newest first, with the listing they're about. Admin only. */
+export async function listReports(): Promise<ReportRow[]> {
+  const { rows } = await sql<ReportRow>`
+    SELECT r.id::text AS id, r.message, r.created_at,
+           e.id AS eidgah_id, e.name AS eidgah_name, e.city, e.country
+    FROM reports r JOIN eidgahs e ON e.id = r.eidgah_id
+    ORDER BY r.created_at DESC
   `;
-  return rows[0] ?? null;
+  return rows;
+}
+
+/** Remove a handled report. Returns false if it was already gone. */
+export async function deleteReport(id: string): Promise<boolean> {
+  if (!/^\d+$/.test(id)) return false;
+  const { rowCount } = await sql`DELETE FROM reports WHERE id = ${id}`;
+  return (rowCount ?? 0) > 0;
+}
+
+export type EidgahFields = Omit<Eidgah, "id" | "created_at">;
+
+/** Queue a visitor's edit for admin approval. Returns false if the listing doesn't exist. */
+export async function createEditRequest(eidgahId: string, input: NewEidgah): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(eidgahId)) return false;
+  const { rowCount } = await sql`
+    INSERT INTO edit_requests (eidgah_id, proposed)
+    SELECT id, ${JSON.stringify(input)}::jsonb FROM eidgahs WHERE id = ${eidgahId}
+  `;
+  return (rowCount ?? 0) > 0;
+}
+
+export type EditRequestRow = {
+  id: string;
+  created_at: string;
+  eidgah_id: string;
+  current: EidgahFields;
+  proposed: EidgahFields;
+};
+
+/** Pending edits, oldest first, alongside the listing as it is now. Admin only. */
+export async function listEditRequests(): Promise<EditRequestRow[]> {
+  const { rows } = await sql<EditRequestRow>`
+    SELECT r.id::text AS id, r.created_at, r.proposed, e.id AS eidgah_id,
+           json_build_object(
+             'name', e.name, 'city', e.city, 'country', e.country, 'area', e.area,
+             'venue_type', e.venue_type, 'fitr_time', e.fitr_time, 'adha_time', e.adha_time,
+             'lat', e.lat::float8, 'lng', e.lng::float8, 'notes', e.notes
+           ) AS current
+    FROM edit_requests r JOIN eidgahs e ON e.id = r.eidgah_id
+    ORDER BY r.created_at ASC
+  `;
+  return rows;
+}
+
+/**
+ * Apply a queued edit to its listing and clear it, in one statement so a
+ * double-click can't apply it twice. Returns false if it was already handled.
+ */
+export async function approveEditRequest(id: string): Promise<boolean> {
+  if (!/^\d+$/.test(id)) return false;
+  const { rowCount } = await sql`
+    WITH r AS (
+      DELETE FROM edit_requests WHERE id = ${id} RETURNING eidgah_id, proposed
+    )
+    UPDATE eidgahs e SET
+      name       = r.proposed->>'name',
+      city       = r.proposed->>'city',
+      country    = r.proposed->>'country',
+      area       = r.proposed->>'area',
+      venue_type = r.proposed->>'venue_type',
+      fitr_time  = r.proposed->>'fitr_time',
+      adha_time  = r.proposed->>'adha_time',
+      lat        = (r.proposed->>'lat')::float8,
+      lng        = (r.proposed->>'lng')::float8,
+      notes      = r.proposed->>'notes'
+    FROM r
+    WHERE e.id = r.eidgah_id
+  `;
+  return (rowCount ?? 0) > 0;
+}
+
+/** Discard a queued edit. Returns false if it was already handled. */
+export async function rejectEditRequest(id: string): Promise<boolean> {
+  if (!/^\d+$/.test(id)) return false;
+  const { rowCount } = await sql`DELETE FROM edit_requests WHERE id = ${id}`;
+  return (rowCount ?? 0) > 0;
+}
+
+/** Remove a listing; its reports and pending edits go with it (ON DELETE CASCADE). */
+export async function deleteEidgah(id: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
+  const { rowCount } = await sql`DELETE FROM eidgahs WHERE id = ${id}`;
+  return (rowCount ?? 0) > 0;
 }

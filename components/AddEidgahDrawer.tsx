@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { MoonStars, Sparkle } from "@phosphor-icons/react";
+import { CheckCircle, MoonStars, Sparkle } from "@phosphor-icons/react";
 import type { Eidgah, VenueType } from "@/lib/types";
 import { VENUE_TYPES } from "@/lib/types";
 import { COUNTRIES, countryName } from "@/lib/countries";
@@ -20,7 +20,6 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onCreated: (e: Eidgah) => void;
-  onUpdated?: (e: Eidgah) => void;
   editing?: Eidgah | null;
   defaultCity?: string;
   defaultCountry?: string;
@@ -73,7 +72,6 @@ export default function AddEidgahDrawer({
   open,
   onClose,
   onCreated,
-  onUpdated,
   editing = null,
   defaultCity = "",
   defaultCountry = "IN",
@@ -82,6 +80,8 @@ export default function AddEidgahDrawer({
   const [form, setForm] = useState<FormState>(blankForm(defaultCity, defaultCountry));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Edits wait for admin approval, so after sending one we say so instead of closing.
+  const [editQueued, setEditQueued] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +96,7 @@ export default function AddEidgahDrawer({
     if (open) {
       setForm(editing ? formFromEntry(editing) : blankForm(defaultCity, defaultCountry));
       setError(null);
+      setEditQueued(false);
     }
   }, [open, editing, defaultCity, defaultCountry]);
 
@@ -137,8 +138,11 @@ export default function AddEidgahDrawer({
         setError(json.error || "Could not save.");
         return;
       }
-      if (isEditing) onUpdated?.(json.data as Eidgah);
-      else onCreated(json.data as Eidgah);
+      if (isEditing) {
+        setEditQueued(true);
+        return;
+      }
+      onCreated(json.data as Eidgah);
       onClose();
     } catch (err) {
       setError(String(err));
@@ -172,174 +176,187 @@ export default function AddEidgahDrawer({
           </button>
         </div>
 
-        <form
-          onSubmit={submit}
-          className="px-6 py-5 space-y-4 overflow-y-auto h-[calc(100%-77px)]"
-        >
-          <div>
-            <label className="field-label block mb-1.5">Venue type</label>
-            <div className="grid grid-cols-3 gap-2">
-              {VENUE_TYPES.map((t) => {
-                const active = form.venue_type === t.value;
-                return (
-                  <button
-                    type="button"
-                    key={t.value}
-                    onClick={() => set("venue_type", t.value)}
-                    className={`px-3 py-2 text-sm border rounded-sm transition
-                      ${active
-                        ? "bg-ink text-paper border-ink"
-                        : "bg-paper-card text-ink border-paper-line hover:border-emerald"
-                      }`}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-ink-subtle mt-1">
-              Many cities hold Eid salah at masjids or open grounds — pick what fits.
+        {editQueued ? (
+          <div className="px-6 py-12 text-center">
+            <CheckCircle size={40} weight="fill" className="mx-auto text-emerald" />
+            <p className="font-serif text-xl text-ink mt-3">Edit sent for review</p>
+            <p className="text-sm text-ink-muted mt-1">
+              Your changes will show on the listing once an admin approves them.
             </p>
+            <button type="button" className="btn btn-primary mt-6" onClick={onClose}>
+              Done
+            </button>
           </div>
-
-          <div>
-            <label className="field-label block mb-1.5">
-              {form.venue_type === "masjid"
-                ? "Masjid name"
-                : form.venue_type === "open_ground"
-                  ? "Ground / location name"
-                  : "Eidgah / Masjid name"}
-            </label>
-            <input
-              className="field-input"
-              value={form.name}
-              onChange={(e) => set("name", e.target.value)}
-              placeholder="e.g. Shahi Eidgah · Mecca Masjid · Idgah Maidan"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+        ) : (
+          <form
+            onSubmit={submit}
+            className="px-6 py-5 space-y-4 overflow-y-auto h-[calc(100%-77px)]"
+          >
             <div>
-              <label className="field-label block mb-1.5">City</label>
+              <label className="field-label block mb-1.5">Venue type</label>
+              <div className="grid grid-cols-3 gap-2">
+                {VENUE_TYPES.map((t) => {
+                  const active = form.venue_type === t.value;
+                  return (
+                    <button
+                      type="button"
+                      key={t.value}
+                      onClick={() => set("venue_type", t.value)}
+                      className={`px-3 py-2 text-sm border rounded-sm transition
+                        ${active
+                          ? "bg-ink text-paper border-ink"
+                          : "bg-paper-card text-ink border-paper-line hover:border-emerald"
+                        }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-ink-subtle mt-1">
+                Many cities hold Eid salah at masjids or open grounds — pick what fits.
+              </p>
+            </div>
+
+            <div>
+              <label className="field-label block mb-1.5">
+                {form.venue_type === "masjid"
+                  ? "Masjid name"
+                  : form.venue_type === "open_ground"
+                    ? "Ground / location name"
+                    : "Eidgah / Masjid name"}
+              </label>
               <input
                 className="field-input"
-                value={form.city}
-                onChange={(e) => set("city", e.target.value)}
-                placeholder="e.g. Hyderabad"
+                value={form.name}
+                onChange={(e) => set("name", e.target.value)}
+                placeholder="e.g. Shahi Eidgah · Mecca Masjid · Idgah Maidan"
                 required
               />
             </div>
-            <div>
-              <label className="field-label block mb-1.5">Country</label>
-              <select
-                className="field-input"
-                value={form.country}
-                onChange={(e) => set("country", e.target.value)}
-                required
-              >
-                {COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
 
-          <div>
-            <label className="field-label block mb-1.5">Area / locality</label>
-            <input
-              className="field-input"
-              value={form.area}
-              onChange={(e) => set("area", e.target.value)}
-              placeholder="e.g. Bandra West · Charminar · Old City"
-            />
-            <p className="text-xs text-ink-subtle mt-1">
-              Neighbourhood shown on the card to help people place it quickly.
-            </p>
-          </div>
-
-          <div>
-            <label className="field-label block mb-1.5">Location</label>
-            {/* Mounted only while open so the closed drawer doesn't load tiles or geocode. */}
-            {open && (
-              <LocationPicker
-                key={editing?.id ?? "new"}
-                lat={form.lat}
-                lng={form.lng}
-                onChange={(lat, lng) => setForm((f) => ({ ...f, lat, lng }))}
-                venueType={form.venue_type}
-                cityQuery={form.city && `${form.city}, ${countryName(form.country)}`}
-                countryCode={form.country}
-              />
-            )}
-          </div>
-
-          <div>
-            <label className="field-label block mb-1.5">Eid prayer times</label>
-            <p className="text-xs text-ink-subtle mb-2">
-              Most venues hold both. Leave one blank if it isn&apos;t held here — at least
-              one is required.
-            </p>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className="flex items-center gap-1.5 text-sm text-emerald-deep mb-1">
-                  <MoonStars size={16} weight="fill" /> Eid al-Fitr
-                </span>
+                <label className="field-label block mb-1.5">City</label>
                 <input
-                  type="time"
-                  className="field-input font-mono"
-                  value={form.fitr_time}
-                  onChange={(e) => set("fitr_time", e.target.value)}
+                  className="field-input"
+                  value={form.city}
+                  onChange={(e) => set("city", e.target.value)}
+                  placeholder="e.g. Hyderabad"
+                  required
                 />
               </div>
               <div>
-                <span className="flex items-center gap-1.5 text-sm text-plum mb-1">
-                  <Sparkle size={16} weight="fill" /> Eid al-Adha
-                </span>
-                <input
-                  type="time"
-                  className="field-input font-mono"
-                  value={form.adha_time}
-                  onChange={(e) => set("adha_time", e.target.value)}
-                />
+                <label className="field-label block mb-1.5">Country</label>
+                <select
+                  className="field-input"
+                  value={form.country}
+                  onChange={(e) => set("country", e.target.value)}
+                  required
+                >
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
-            <p className="text-xs text-ink-subtle mt-1">
-              Local time at the venue. 24-hour input, displayed in 12-hour format.
-            </p>
-          </div>
 
-          <div>
-            <label className="field-label block mb-1.5">Notes (optional)</label>
-            <textarea
-              className="field-input min-h-[88px] resize-y"
-              value={form.notes}
-              onChange={(e) => set("notes", e.target.value)}
-              placeholder="Entry gate, parking, women's section, organizer contact…"
-            />
-          </div>
-
-          {error && (
-            <div className="text-sm text-plum bg-plum-soft border border-plum/30 px-3 py-2 rounded-sm">
-              {error}
+            <div>
+              <label className="field-label block mb-1.5">Area / locality</label>
+              <input
+                className="field-input"
+                value={form.area}
+                onChange={(e) => set("area", e.target.value)}
+                placeholder="e.g. Bandra West · Charminar · Old City"
+              />
+              <p className="text-xs text-ink-subtle mt-1">
+                Neighbourhood shown on the card to help people place it quickly.
+              </p>
             </div>
-          )}
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting
-                ? "Saving…"
-                : isEditing
-                  ? "Save changes"
-                  : "Submit entry"}
-            </button>
-          </div>
-        </form>
+            <div>
+              <label className="field-label block mb-1.5">Location</label>
+              {/* Mounted only while open so the closed drawer doesn't load tiles or geocode. */}
+              {open && (
+                <LocationPicker
+                  key={editing?.id ?? "new"}
+                  lat={form.lat}
+                  lng={form.lng}
+                  onChange={(lat, lng) => setForm((f) => ({ ...f, lat, lng }))}
+                  venueType={form.venue_type}
+                  cityQuery={form.city && `${form.city}, ${countryName(form.country)}`}
+                  countryCode={form.country}
+                />
+              )}
+            </div>
+
+            <div>
+              <label className="field-label block mb-1.5">Eid prayer times</label>
+              <p className="text-xs text-ink-subtle mb-2">
+                Most venues hold both. Leave one blank if it isn&apos;t held here — at least
+                one is required.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <span className="flex items-center gap-1.5 text-sm text-emerald-deep mb-1">
+                    <MoonStars size={16} weight="fill" /> Eid al-Fitr
+                  </span>
+                  <input
+                    type="time"
+                    className="field-input font-mono"
+                    value={form.fitr_time}
+                    onChange={(e) => set("fitr_time", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <span className="flex items-center gap-1.5 text-sm text-plum mb-1">
+                    <Sparkle size={16} weight="fill" /> Eid al-Adha
+                  </span>
+                  <input
+                    type="time"
+                    className="field-input font-mono"
+                    value={form.adha_time}
+                    onChange={(e) => set("adha_time", e.target.value)}
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-ink-subtle mt-1">
+                Local time at the venue. 24-hour input, displayed in 12-hour format.
+              </p>
+            </div>
+
+            <div>
+              <label className="field-label block mb-1.5">Notes (optional)</label>
+              <textarea
+                className="field-input min-h-[88px] resize-y"
+                value={form.notes}
+                onChange={(e) => set("notes", e.target.value)}
+                placeholder="Entry gate, parking, women's section, organizer contact…"
+              />
+            </div>
+
+            {error && (
+              <div className="text-sm text-plum bg-plum-soft border border-plum/30 px-3 py-2 rounded-sm">
+                {error}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting
+                  ? "Saving…"
+                  : isEditing
+                    ? "Submit for review"
+                    : "Submit entry"}
+              </button>
+            </div>
+          </form>
+        )}
       </aside>
     </div>
   );
